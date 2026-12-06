@@ -25,29 +25,25 @@ export const changelogData: ChangelogEntry[] = [
     {
         date: "2026-03-12",
         title: "Added Find !Bangs Page",
-        description:
-            "Added a new page to find all !Bangs.",
+        description: "Added a new page to find all !Bangs.",
         version: "v0.4.0"
     },
     {
         date: "2026-03-07",
         title: "Small Fixes",
-        description:
-            "Added some links, change an icon, fixed typos and centered the url bar.",
+        description: "Added some links, change an icon, fixed typos and centered the url bar.",
         version: "v0.3.3"
     },
     {
         date: "2026-03-07",
         title: "Added Copy Icon Animation",
-        description:
-            "Added a new animation for the copy icon.",
+        description: "Added a new animation for the copy icon.",
         version: "v0.3.2"
     },
     {
         date: "2026-03-07",
         title: "New Changed Bangs Site",
-        description:
-            "Added a new site for changed bangs.",
+        description: "Added a new site for changed bangs.",
         version: "v0.3.1"
     },
     {
@@ -74,15 +70,13 @@ export const changelogData: ChangelogEntry[] = [
     {
         date: "2025-12-27",
         title: "Font Change",
-        description:
-            "Changed the font to a more modern font.",
+        description: "Changed the font to a more modern font.",
         version: "v0.2.3"
     },
     {
         date: "2025-12-27",
         title: "Refactor",
-        description:
-            "Refactored the code to improve maintainability and development performance.",
+        description: "Refactored the code to improve maintainability and development performance.",
         version: "v0.2.2"
     },
     {

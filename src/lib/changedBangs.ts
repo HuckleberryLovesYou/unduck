@@ -29,7 +29,7 @@ export const changedBangs: ChangedBang[] = [
         original: "!ai",
         changed: "!duckai",
         description: "Renamed from !ai to !duckai.",
-        url: "https://duck.ai/chat"
+        url: "https://www.duckduckgo.com/?ia=chat&bang=true"
     },
     {
         original: null,
@@ -85,6 +85,13 @@ export const changedBangs: ChangedBang[] = [
         changed: "!docs",
         description: "Added Docs.",
         url: "https://docs.timmatheis.com",
+        isExtensionRequired: true
+    },
+    {
+        original: null,
+        changed: "!cop",
+        description: "Added Copilot.",
+        url: "https://copilot.microsoft.com",
         isExtensionRequired: true
     }
 ];

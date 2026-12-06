@@ -19,10 +19,14 @@ interface SidebarProps {
     setCustomBangs: (val: CustomBang[]) => void;
     theme: string;
     setTheme: (val: string) => void;
+    skipExtensionCheck: boolean;
+    setSkipExtensionCheck: (val: boolean) => void;
 }
 
 export function Sidebar(props: SidebarProps) {
-    const [isOpen, setIsOpen] = useState(true);
+    const [isOpen, setIsOpen] = useState(() =>
+        typeof window !== "undefined" ? window.innerWidth > 767 : true
+    );
     const [showSettings, setShowSettings] = useState(false);
     const [showChangelog, setShowChangelog] = useState(false);
 
@@ -185,7 +189,7 @@ export function Sidebar(props: SidebarProps) {
                     <a
                         href="https://github.com/HuckleberryLovesYou/unduck"
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="sidebar-link"
                     >
                         <ExternalLinkIcon className="sidebar-icon" />
@@ -194,7 +198,7 @@ export function Sidebar(props: SidebarProps) {
                     <a
                         href="https://github.com/t3dotgg/unduck"
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="sidebar-link"
                     >
                         <ExternalLinkIcon className="sidebar-icon" />
@@ -203,7 +207,7 @@ export function Sidebar(props: SidebarProps) {
                     <a
                         href="https://timmatheis.com"
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="sidebar-link"
                     >
                         <ExternalLinkIcon className="sidebar-icon" />
@@ -212,7 +216,7 @@ export function Sidebar(props: SidebarProps) {
                     <a
                         href="https://linktr.ee/HuckleberryLovesYou"
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="sidebar-link"
                     >
                         <ExternalLinkIcon className="sidebar-icon" />
@@ -221,6 +225,32 @@ export function Sidebar(props: SidebarProps) {
                 </div>
 
                 <div className="sidebar-footer">
+                    <div className="sidebar-legal-links">
+                        <a
+                            href="/privacy-policy"
+                            className="sidebar-legal-link"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                history.pushState({}, "", "/privacy-policy");
+                                window.dispatchEvent(new PopStateEvent("popstate"));
+                                closeSidebarOnMobile();
+                            }}
+                        >
+                            Privacy Policy
+                        </a>
+                        <a
+                            href="/privacy-policy-extension"
+                            className="sidebar-legal-link"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                history.pushState({}, "", "/privacy-policy-extension");
+                                window.dispatchEvent(new PopStateEvent("popstate"));
+                                closeSidebarOnMobile();
+                            }}
+                        >
+                            Extension Privacy
+                        </a>
+                    </div>
                     <span className="sidebar-version">{currentVersion}</span>
                 </div>
             </div>

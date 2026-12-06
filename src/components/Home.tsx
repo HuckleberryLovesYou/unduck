@@ -59,7 +59,13 @@ export function Home() {
                             autoFocus
                         />
                         <div className="copy-section">
-                            <button className="copy-button" title="Copy" onClick={copyUrl}>
+                            <button
+                                type="button"
+                                className="copy-button"
+                                title="Copy"
+                                aria-label="Copy search engine URL"
+                                onClick={copyUrl}
+                            >
                                 <CopyIcon
                                     isCopied={showCopied}
                                     style={{ width: "18px", height: "18px" }}

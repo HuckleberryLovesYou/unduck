@@ -1,3 +1,4 @@
+import { useEffect } from "preact/hooks";
 import { changelogData } from "../lib/changelog-data";
 
 interface ChangelogProps {
@@ -6,17 +7,29 @@ interface ChangelogProps {
 }
 
 export function Changelog({ isOpen, onClose }: ChangelogProps) {
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") onClose();
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen, onClose]);
+
     if (!isOpen) return null;
 
     return (
         <div className="settings-overlay" onClick={onClose} style={{ display: "block" }}>
             <div
                 className="settings-popup changelog-popup"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="changelog-modal-title"
                 onClick={(e) => e.stopPropagation()}
                 style={{ display: "flex" }}
             >
                 <div className="settings-popup-header">
-                    <h2>Changelog</h2>
+                    <h2 id="changelog-modal-title">Changelog</h2>
                     <button
                         className="settings-close"
                         onClick={onClose}

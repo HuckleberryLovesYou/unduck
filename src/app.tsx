@@ -8,7 +8,13 @@ import { ExtensionRequiredModal } from "./components/ExtensionRequiredModal";
 import { Sidebar } from "./components/Sidebar";
 import { ChangedBangs } from "./components/ChangedBangs";
 import { Bangs } from "./components/Bangs";
-import { handleRedirect, checkExtensionInstalled } from "./lib/utils";
+import {
+    handleRedirect,
+    checkExtensionInstalled,
+    stripUnduckParam,
+    isSafeHttpUrl,
+    openRedirectUrl
+} from "./lib/utils";
 
 export function App() {
     const [route, setRoute] = useState(window.location.pathname);
@@ -34,6 +40,9 @@ export function App() {
     const [needsExtension, setNeedsExtension] = useState(false);
     const [pendingRedirect, setPendingRedirect] = useState<string | null>(null);
     const [dontShowAgain, setDontShowAgain] = useState(false);
+    const [skipExtensionCheck, setSkipExtensionCheck] = useState(
+        () => localStorage.getItem("unduck-skip-extension-check") === "true"
+    );
 
     // Tracks if we have already verified the extension is present in this session
     // Initializing with false implies we must check before trusting.
@@ -75,6 +84,10 @@ export function App() {
         localStorage.setItem("custom-bangs", JSON.stringify(customBangs));
     }, [customBangs]);
 
+    useEffect(() => {
+        localStorage.setItem("unduck-skip-extension-check", skipExtensionCheck.toString());
+    }, [skipExtensionCheck]);
+
     // Routing & Redirect Logic
     useEffect(() => {
         const handlePopState = () => {
@@ -101,37 +114,56 @@ export function App() {
         );
     }, [query, defaultBang, customBangs]);
 
-    // Polling only when modal is open
-    useEffect(() => {
-        if (!needsExtension || !pendingRedirect) return;
-
-        const poll = setInterval(async () => {
-            const isInstalled = await checkExtensionInstalled();
-            if (isInstalled) {
-                window.location.replace(pendingRedirect);
-            }
-        }, 1000);
-
-        return () => clearInterval(poll);
-    }, [needsExtension, pendingRedirect]);
-
     if (query && !needsExtension) {
         // If query exists and we aren't showing the modal, we are redirecting (returning null) or waiting for async check
         return null;
     }
 
-    if (needsExtension && pendingRedirect) {
-        const skipRedirect = () => {
-            if (dontShowAgain) {
-                localStorage.setItem("unduck-skip-extension-check", "true");
-            }
-            const cleanUrl = pendingRedirect.split("?")[0];
-            window.location.replace(cleanUrl);
-        };
+    const closeExtensionModal = () => {
+        setNeedsExtension(false);
+        setPendingRedirect(null);
+        setDontShowAgain(false);
+        if (query) {
+            window.history.replaceState({}, "", window.location.pathname);
+        }
+    };
 
+    const skipRedirect = () => {
+        if (!pendingRedirect) return;
+        if (dontShowAgain) {
+            setSkipExtensionCheck(true);
+            localStorage.setItem("unduck-skip-extension-check", "true");
+        }
+        const cleanUrl = stripUnduckParam(pendingRedirect);
+        const newTab = !query && route.startsWith("/searchbar") && openInNewTab;
+        if (newTab) {
+            closeExtensionModal();
+        }
+        openRedirectUrl(cleanUrl, newTab);
+    };
+
+    const retryRedirect = async () => {
+        if (!pendingRedirect) return;
+        const isInstalled = await checkExtensionInstalled();
+        if (isInstalled && isSafeHttpUrl(pendingRedirect)) {
+            const target = pendingRedirect;
+            const newTab = !query && route.startsWith("/searchbar") && openInNewTab;
+            if (newTab) {
+                closeExtensionModal();
+            }
+            openRedirectUrl(target, newTab);
+        } else {
+            // Reload so Chromium MV3 injects the newly installed content script
+            window.location.reload();
+        }
+    };
+
+    if (query && needsExtension && pendingRedirect) {
         return (
             <ExtensionRequiredModal
                 onSkip={skipRedirect}
+                onRetry={retryRedirect}
+                onClose={closeExtensionModal}
                 dontShowAgain={dontShowAgain}
                 setDontShowAgain={setDontShowAgain}
             />
@@ -143,13 +175,8 @@ export function App() {
         content = (
             <SearchBar
                 openInNewTab={openInNewTab}
-                setOpenInNewTab={setOpenInNewTab}
                 defaultBang={defaultBang}
-                setDefaultBang={setDefaultBang}
                 customBangs={customBangs}
-                setCustomBangs={setCustomBangs}
-                theme={theme}
-                setTheme={setTheme}
                 setNeedsExtension={setNeedsExtension}
                 setPendingRedirect={setPendingRedirect}
             />
@@ -177,8 +204,19 @@ export function App() {
                 setCustomBangs={setCustomBangs}
                 theme={theme}
                 setTheme={setTheme}
+                skipExtensionCheck={skipExtensionCheck}
+                setSkipExtensionCheck={setSkipExtensionCheck}
             />
             <main>{content}</main>
+            {needsExtension && pendingRedirect && (
+                <ExtensionRequiredModal
+                    onSkip={skipRedirect}
+                    onRetry={retryRedirect}
+                    onClose={closeExtensionModal}
+                    dontShowAgain={dontShowAgain}
+                    setDontShowAgain={setDontShowAgain}
+                />
+            )}
         </div>
     );
 }

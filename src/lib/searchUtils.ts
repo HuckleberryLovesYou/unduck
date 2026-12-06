@@ -1,4 +1,4 @@
-import { Bang } from "../bang";
+import { Bang, bangs } from "../bang";
 import { CustomBang } from "../components/Settings";
 
 export type BangType = "static" | "custom" | "extension";
@@ -16,13 +16,21 @@ export interface PreparedBang {
     originalBang?: Bang;
 }
 
-export function prepareStaticBangs(bangs: Bang[]): PreparedBang[] {
-    return bangs.map((b) => {
+let cachedPreparedStaticBangs: PreparedBang[] | null = null;
+
+export function getPreparedStaticBangs(): PreparedBang[] {
+    if (!cachedPreparedStaticBangs) {
+        cachedPreparedStaticBangs = prepareStaticBangs(bangs);
+    }
+    return cachedPreparedStaticBangs;
+}
+
+export function prepareStaticBangs(bangList: Bang[]): PreparedBang[] {
+    return bangList.map((b) => {
         const tagLower = b[0].toLowerCase();
         const nameLower = b[1].toLowerCase();
         const domainLower = (b[2] || "").toLowerCase();
-        const catLower = (b[3] || "").toLowerCase();
-        const searchableString = `${tagLower} ${nameLower} ${domainLower} ${catLower}`;
+        const searchableString = `${tagLower} ${nameLower} ${domainLower}`;
         return {
             tag: b[0],
             name: b[1],
@@ -98,7 +106,7 @@ export function getRelevanceScore(bang: PreparedBang, query: string): number {
     if (tag === q) score += 10000;
     if (name === q) score += 5000;
     if (domain === q || domain === `www.${q}` || `www.${domain}` === q) score += 4000;
-    
+
     // Starts with
     if (tag.startsWith(q)) score += 1000;
     if (name.startsWith(q)) score += 500;
@@ -111,11 +119,11 @@ export function getRelevanceScore(bang: PreparedBang, query: string): number {
 
     // Tie-breaker: prioritize shorter tags
     score -= tag.length;
-    
+
     // Prioritize custom and extension bangs
     if (type === "custom" && score > 0) score += 20000;
     if (type === "extension" && score > 0) score += 15000;
-    
+
     return score;
 }
 
@@ -128,17 +136,21 @@ export function searchBangs(
     if (q.startsWith("!")) q = q.slice(1);
     if (!q) return preparedBangs.slice(0, limit || preparedBangs.length);
 
-    const filtered = preparedBangs.filter((b) => b.searchableString.includes(q));
-    
-    return filtered.sort((a, b) => {
-        const scoreA = getRelevanceScore(a, q);
-        const scoreB = getRelevanceScore(b, q);
-        
-        if (scoreA !== scoreB) {
-            return scoreB - scoreA;
+    // Precompute scores once in O(N) before sorting instead of scoring inside the comparator
+    const scored: { bang: PreparedBang; score: number }[] = [];
+    for (const bang of preparedBangs) {
+        if (bang.searchableString.includes(q)) {
+            scored.push({ bang, score: getRelevanceScore(bang, q) });
         }
-        
-        // Final tie-breaker: alphabetical by tag
-        return a.tagLower.localeCompare(b.tagLower);
-    }).slice(0, limit || filtered.length);
+    }
+
+    scored.sort((a, b) => {
+        if (a.score !== b.score) {
+            return b.score - a.score;
+        }
+        return a.bang.tagLower.localeCompare(b.bang.tagLower);
+    });
+
+    const max = limit || scored.length;
+    return scored.slice(0, max).map((entry) => entry.bang);
 }

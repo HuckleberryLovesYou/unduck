@@ -1,5 +1,7 @@
+import { JSX } from "preact";
 import { useState, useEffect, useRef } from "preact/hooks";
 import { InfoIcon } from "./InfoIcon";
+import { isSafeHttpUrl } from "../lib/utils";
 
 export interface CustomBang {
     t: string; // tag
@@ -18,6 +20,8 @@ interface SettingsProps {
     setCustomBangs: (bangs: CustomBang[]) => void;
     theme: string;
     setTheme: (val: string) => void;
+    skipExtensionCheck: boolean;
+    setSkipExtensionCheck: (value: boolean) => void;
 }
 
 export function Settings({
@@ -30,10 +34,14 @@ export function Settings({
     customBangs,
     setCustomBangs,
     theme,
-    setTheme
+    setTheme,
+    skipExtensionCheck,
+    setSkipExtensionCheck
 }: SettingsProps) {
     const [localDefaultBang, setLocalDefaultBang] = useState("!" + defaultBang);
     const [defaultBangError, setDefaultBangError] = useState("");
+    const [customBangError, setCustomBangError] = useState("");
+    const [isTooltipOpen, setIsTooltipOpen] = useState(false);
     const [showToast, setShowToast] = useState(false);
     const [toastMessage, setToastMessage] = useState("Settings saved");
 
@@ -46,8 +54,25 @@ export function Settings({
         if (isOpen) {
             setLocalDefaultBang("!" + defaultBang);
             setDefaultBangError("");
+            setCustomBangError("");
+            setIsTooltipOpen(false);
         }
     }, [defaultBang, isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                if (isTooltipOpen) {
+                    setIsTooltipOpen(false);
+                } else {
+                    onClose();
+                }
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen, isTooltipOpen, onClose]);
 
     const toastTimeoutRef = useRef<number | null>(null);
 
@@ -89,24 +114,39 @@ export function Settings({
         setDefaultBang(trimmed);
     };
 
-    const handleCbTagInput = (e: any) => {
+    const handleCbTagInput = (e: JSX.TargetedInputEvent<HTMLInputElement>) => {
         let val = e.currentTarget.value;
         if (!val.startsWith("!")) val = "!" + val;
         setCbTag(val);
+        setCustomBangError("");
     };
 
     const addCustomBang = (e: Event) => {
         e.preventDefault();
-        const tag = cbTag.replace(/^!/, "").trim();
-        if (!tag || !cbUrl) return;
-
-        // Simple validation
-        if (customBangs.some((b) => b.t === tag)) {
-            alert("Bang tag already exists!");
+        const tag = cbTag.replace(/^!/, "").trim().toLowerCase();
+        if (!tag || !cbUrl) {
+            setCustomBangError("Both tag and URL are required.");
             return;
         }
 
-        setCustomBangs([...customBangs, { t: tag, u: cbUrl, c: cbName }]);
+        if (/\s/.test(tag)) {
+            setCustomBangError("Bang tag cannot contain spaces.");
+            return;
+        }
+
+        const trimmedUrl = cbUrl.trim();
+        if (!isSafeHttpUrl(trimmedUrl.replace(/%s/g, "test"))) {
+            setCustomBangError("URL must start with http:// or https://");
+            return;
+        }
+
+        if (customBangs.some((b) => b.t.toLowerCase() === tag)) {
+            setCustomBangError("Bang tag already exists!");
+            return;
+        }
+
+        setCustomBangError("");
+        setCustomBangs([...customBangs, { t: tag, u: trimmedUrl, c: cbName.trim() }]);
         setCbTag("!");
         setCbUrl("");
         setCbName("");
@@ -114,15 +154,19 @@ export function Settings({
     };
 
     const removeCustomBang = (tag: string) => {
-        setCustomBangs(customBangs.filter((b) => b.t !== tag));
+        setCustomBangs(customBangs.filter((b) => b.t.toLowerCase() !== tag.toLowerCase()));
         triggerToast("Bang removed");
     };
 
-    const handleToggle = (e: any) => {
+    const handleToggle = (e: JSX.TargetedEvent<HTMLInputElement, Event>) => {
         setOpenInNewTab(e.currentTarget.checked);
         triggerToast("Setting saved");
     };
 
+    const handleSkipExtensionToggle = (e: JSX.TargetedEvent<HTMLInputElement, Event>) => {
+        setSkipExtensionCheck(e.currentTarget.checked);
+        triggerToast("Setting saved");
+    };
 
     return (
         <>
@@ -130,11 +174,14 @@ export function Settings({
                 <div className="settings-overlay" onClick={onClose} style={{ display: "block" }}>
                     <div
                         className="settings-popup"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="settings-modal-title"
                         onClick={(e) => e.stopPropagation()}
                         style={{ display: "block" }}
                     >
                         <div className="settings-popup-header">
-                            <h2>Settings</h2>
+                            <h2 id="settings-modal-title">Settings</h2>
                             <button
                                 className="settings-close"
                                 onClick={onClose}
@@ -150,8 +197,11 @@ export function Settings({
                                     className="settings-input-row"
                                     style={{ justifyContent: "space-between" }}
                                 >
-                                    <label className="settings-label-inline">Theme</label>
+                                    <label className="settings-label-inline" htmlFor="theme-select">
+                                        Theme
+                                    </label>
                                     <select
+                                        id="theme-select"
                                         className="settings-input-inline"
                                         value={theme}
                                         onChange={(e) => {
@@ -181,6 +231,20 @@ export function Settings({
                                     <span className="settings-toggle-slider"></span>
                                     <span className="settings-toggle-label">
                                         Open searches in a new tab
+                                    </span>
+                                </label>
+                            </div>
+
+                            <div className="settings-item">
+                                <label className="settings-toggle">
+                                    <input
+                                        type="checkbox"
+                                        checked={skipExtensionCheck}
+                                        onChange={handleSkipExtensionToggle}
+                                    />
+                                    <span className="settings-toggle-slider"></span>
+                                    <span className="settings-toggle-label">
+                                        Skip extension required prompt
                                     </span>
                                 </label>
                             </div>
@@ -224,17 +288,50 @@ export function Settings({
                             </div>
 
                             <div className="settings-item">
-                                <div style={{ display: "flex", alignItems: "center", marginBottom: "12px", gap: "8px" }}>
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        marginBottom: "12px",
+                                        gap: "8px"
+                                    }}
+                                >
                                     <h3
                                         className="settings-label"
                                         style={{ marginBottom: 0, fontSize: "1rem" }}
                                     >
                                         Custom !Bangs
                                     </h3>
-                                    <div className="info-tooltip-container">
-                                        <InfoIcon />
-                                        <div className="info-tooltip-text">
-                                            Custom !Bangs let you set your own shortcut for any URL parameter based search. Use <span style="font-family: monospace">%s</span> as a placeholder for the search query.<br /><br />e.g.: https://www.google.com/search?q=<span style="font-family: monospace">%s</span>
+                                    <div
+                                        className={`info-tooltip-container${isTooltipOpen ? " open" : ""}`}
+                                        onBlur={(e) => {
+                                            if (
+                                                !e.currentTarget.contains(
+                                                    e.relatedTarget as Node | null
+                                                )
+                                            ) {
+                                                setIsTooltipOpen(false);
+                                            }
+                                        }}
+                                    >
+                                        <button
+                                            type="button"
+                                            className="info-tooltip-trigger"
+                                            aria-label="Custom bangs format help"
+                                            aria-expanded={isTooltipOpen}
+                                            onClick={() => setIsTooltipOpen((prev) => !prev)}
+                                        >
+                                            <InfoIcon />
+                                        </button>
+                                        <div className="info-tooltip-text" role="tooltip">
+                                            Custom !Bangs let you set your own shortcut for any URL
+                                            parameter based search. Use{" "}
+                                            <span style="font-family: monospace">%s</span> as a
+                                            placeholder for the search query.
+                                            <br />
+                                            <br />
+                                            e.g.: https://www.google.com/search?q=
+                                            <span style="font-family: monospace">%s</span>
                                         </div>
                                     </div>
                                 </div>
@@ -272,11 +369,27 @@ export function Settings({
                                             type="url"
                                             placeholder="URL (use %s for search query)"
                                             value={cbUrl}
-                                            onInput={(e) => setCbUrl(e.currentTarget.value)}
+                                            onInput={(e) => {
+                                                setCbUrl(e.currentTarget.value);
+                                                setCustomBangError("");
+                                            }}
                                             className="settings-input"
                                             required
                                         />
                                     </div>
+                                    {customBangError && (
+                                        <div
+                                            className="settings-error"
+                                            role="alert"
+                                            style={{
+                                                display: "block",
+                                                color: "var(--error-color, #ff4444)",
+                                                marginBottom: "12px"
+                                            }}
+                                        >
+                                            {customBangError}
+                                        </div>
+                                    )}
                                     <button
                                         type="submit"
                                         style={{

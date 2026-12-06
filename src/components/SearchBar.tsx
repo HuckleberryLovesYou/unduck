@@ -4,35 +4,30 @@ import { handleRedirect } from "../lib/utils";
 import { SearchIcon } from "./SearchIcon";
 import { extensionBangs } from "../extensionBang";
 import {
-    prepareStaticBangs,
+    getPreparedStaticBangs,
     prepareCustomBangs,
     prepareExtensionBangs,
     searchBangs,
     PreparedBang
 } from "../lib/searchUtils";
-import { bangs } from "../bang";
 
 interface SearchBarProps {
     openInNewTab: boolean;
-    setOpenInNewTab: (val: boolean) => void;
     defaultBang: string;
-    setDefaultBang: (val: string) => void;
     customBangs: CustomBang[];
-    setCustomBangs: (val: CustomBang[]) => void;
-    theme: string;
-    setTheme: (val: string) => void;
     setNeedsExtension: (val: boolean) => void;
     setPendingRedirect: (url: string | null) => void;
 }
 
 export function SearchBar(props: SearchBarProps) {
     const [query, setQuery] = useState("");
+    const [cursorPos, setCursorPos] = useState(0);
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [bangMatches, setBangMatches] = useState<PreparedBang[]>([]);
     const [selectedIndex, setSelectedIndex] = useState(-1);
     const inputRef = useRef<HTMLInputElement>(null);
 
-    const preparedStaticBangs = useMemo(() => prepareStaticBangs(bangs), []);
+    const preparedStaticBangs = getPreparedStaticBangs();
 
     const allPreparedBangs = useMemo(() => {
         return [
@@ -79,20 +74,23 @@ export function SearchBar(props: SearchBarProps) {
     };
 
     useEffect(() => {
-        const q = query.toLowerCase();
+        const textBeforeCursor = query.slice(0, cursorPos).toLowerCase();
         setSelectedIndex(-1);
 
-        const bangMatch = q.match(/!(\S*)$/);
+        const bangMatch = textBeforeCursor.match(/(?:^|\s)!(\S*)$/);
 
         if (bangMatch) {
             const bangPrefix = bangMatch[1];
-            const matches = searchBangs(allPreparedBangs, bangPrefix, 5);
-            setBangMatches(matches);
-            setSuggestions([]);
+            const timer = setTimeout(() => {
+                const matches = searchBangs(allPreparedBangs, bangPrefix, 5);
+                setBangMatches(matches);
+                setSuggestions([]);
+            }, 100);
+            return () => clearTimeout(timer);
         } else {
             setBangMatches([]);
 
-            const cleanQ = q.replace(/!\S+/g, "").trim();
+            const cleanQ = query.toLowerCase().replace(/!\S+/g, "").trim();
             const history = getSearchTerms();
 
             if (!cleanQ) {
@@ -102,12 +100,24 @@ export function SearchBar(props: SearchBarProps) {
                 setSuggestions(matches);
             }
         }
-    }, [query, allPreparedBangs]);
+    }, [query, cursorPos, allPreparedBangs]);
 
     const handleSelection = (item: string | PreparedBang) => {
         if (typeof item !== "string") {
-            const newQuery = query.replace(/!(\S*)$/, `!${item.tag} `);
-            setQuery(newQuery);
+            const before = query.slice(0, cursorPos);
+            const after = query.slice(cursorPos);
+            const updatedBefore = before.replace(/!(\S*)$/, `!${item.tag} `);
+            const nextQuery = updatedBefore + after;
+            const nextCursor = updatedBefore.length;
+            setQuery(nextQuery);
+            requestAnimationFrame(() => {
+                inputRef.current?.focus();
+                inputRef.current?.setSelectionRange(nextCursor, nextCursor);
+                setCursorPos(nextCursor);
+            });
+            setBangMatches([]);
+            setSuggestions([]);
+            return;
         } else {
             // If the item itself contains a bang, just use it as is
             if (item.includes("!")) {
@@ -165,15 +175,43 @@ export function SearchBar(props: SearchBarProps) {
                 <h1 className="search-page-title">Unduck</h1>
                 <div className="search-box-wrapper">
                     <div className="search-box-container">
-                        <button className="icon-button search-icon" onClick={() => doSearch()}>
+                        <button
+                            type="button"
+                            className="icon-button search-icon"
+                            aria-label="Search"
+                            onClick={() => doSearch()}
+                        >
                             <SearchIcon className="icon" />
                         </button>
                         <input
                             ref={inputRef}
                             type="text"
                             id="searchbar-input"
+                            aria-label="Search query"
                             value={query}
-                            onInput={(e) => setQuery(e.currentTarget.value)}
+                            onInput={(e) => {
+                                setQuery(e.currentTarget.value);
+                                setCursorPos(
+                                    e.currentTarget.selectionStart ?? e.currentTarget.value.length
+                                );
+                            }}
+                            onClick={(e) =>
+                                setCursorPos(
+                                    e.currentTarget.selectionStart ?? e.currentTarget.value.length
+                                )
+                            }
+                            onKeyUp={(e) => {
+                                if (
+                                    e.key !== "ArrowDown" &&
+                                    e.key !== "ArrowUp" &&
+                                    e.key !== "Enter"
+                                ) {
+                                    setCursorPos(
+                                        e.currentTarget.selectionStart ??
+                                            e.currentTarget.value.length
+                                    );
+                                }
+                            }}
                             onKeyDown={handleKeyDown}
                             placeholder="Search…"
                             autoComplete="off"
@@ -185,7 +223,7 @@ export function SearchBar(props: SearchBarProps) {
                                 {bangMatches.length > 0 &&
                                     bangMatches.map((b, idx) => (
                                         <button
-                                            key={b.tag}
+                                            key={`${b.type}-${b.tag}`}
                                             className={`history-button ${
                                                 selectedIndex === idx ? "selected" : ""
                                             }`}
@@ -217,7 +255,9 @@ export function SearchBar(props: SearchBarProps) {
 
                         {query && (
                             <button
+                                type="button"
                                 className="icon-button clear-icon"
+                                aria-label="Clear search"
                                 onClick={() => {
                                     setQuery("");
                                     inputRef.current?.focus();

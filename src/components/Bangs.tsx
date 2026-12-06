@@ -1,12 +1,12 @@
+import { JSX } from "preact";
 import { useState, useMemo, useEffect, useRef } from "preact/hooks";
 import autoAnimate from "@formkit/auto-animate";
-import { bangs } from "../bang";
 import { extensionBangs } from "../extensionBang";
 import { CustomBang } from "./Settings";
-import { 
-    prepareStaticBangs, 
-    prepareCustomBangs, 
-    prepareExtensionBangs, 
+import {
+    getPreparedStaticBangs,
+    prepareCustomBangs,
+    prepareExtensionBangs,
     searchBangs
 } from "../lib/searchUtils";
 
@@ -15,14 +15,14 @@ interface BangsProps {
 }
 
 export function Bangs({ customBangs = [] }: BangsProps) {
-    const preparedStaticBangs = useMemo(() => {
-        return prepareStaticBangs(bangs);
-    }, []);
+    const preparedStaticBangs = getPreparedStaticBangs();
 
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedQuery, setDebouncedQuery] = useState("");
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
-    const [sortColumn, setSortColumn] = useState<"tag" | "name" | "domain" | "relevance">("relevance");
+    const [sortColumn, setSortColumn] = useState<"tag" | "name" | "domain" | "relevance">(
+        "relevance"
+    );
 
     const listRef = useRef<HTMLTableSectionElement>(null);
 
@@ -70,7 +70,7 @@ export function Bangs({ customBangs = [] }: BangsProps) {
                 valA = a.domainLower;
                 valB = b.domainLower;
             }
-            
+
             if (valA < valB) return sortOrder === "asc" ? -1 : 1;
             if (valA > valB) return sortOrder === "asc" ? 1 : -1;
             return 0;
@@ -86,7 +86,7 @@ export function Bangs({ customBangs = [] }: BangsProps) {
         }
     };
 
-    const handleSearchInput = (e: any) => {
+    const handleSearchInput = (e: JSX.TargetedInputEvent<HTMLInputElement>) => {
         const val = e.currentTarget.value;
         setSearchQuery(val);
         if (val) {
@@ -111,7 +111,8 @@ export function Bangs({ customBangs = [] }: BangsProps) {
                     <input
                         type="text"
                         className="bangs-search-input"
-                        placeholder="Search by tag, name, or url..."
+                        placeholder="Search by tag, name, or domain..."
+                        aria-label="Search bangs by tag, name, or domain"
                         value={searchQuery}
                         onInput={handleSearchInput}
                     />
@@ -122,41 +123,93 @@ export function Bangs({ customBangs = [] }: BangsProps) {
                 <table className="bangs-table">
                     <thead>
                         <tr>
-                            <th onClick={() => handleSort("tag")} className="sortable">
-                                Tag {sortColumn === "tag" && (sortOrder === "asc" ? "↑" : "↓")}
+                            <th
+                                className="sortable"
+                                aria-sort={
+                                    sortColumn === "tag"
+                                        ? sortOrder === "asc"
+                                            ? "ascending"
+                                            : "descending"
+                                        : "none"
+                                }
+                            >
+                                <button
+                                    type="button"
+                                    className="sort-header-btn"
+                                    onClick={() => handleSort("tag")}
+                                >
+                                    Tag {sortColumn === "tag" && (sortOrder === "asc" ? "↑" : "↓")}
+                                </button>
                             </th>
-                            <th onClick={() => handleSort("name")} className="sortable">
-                                Name {sortColumn === "name" && (sortOrder === "asc" ? "↑" : "↓")}
+                            <th
+                                className="sortable"
+                                aria-sort={
+                                    sortColumn === "name"
+                                        ? sortOrder === "asc"
+                                            ? "ascending"
+                                            : "descending"
+                                        : "none"
+                                }
+                            >
+                                <button
+                                    type="button"
+                                    className="sort-header-btn"
+                                    onClick={() => handleSort("name")}
+                                >
+                                    Name{" "}
+                                    {sortColumn === "name" && (sortOrder === "asc" ? "↑" : "↓")}
+                                </button>
                             </th>
-                            <th onClick={() => handleSort("domain")} className="sortable">
-                                Domain {sortColumn === "domain" && (sortOrder === "asc" ? "↑" : "↓")}
+                            <th
+                                className="sortable"
+                                aria-sort={
+                                    sortColumn === "domain"
+                                        ? sortOrder === "asc"
+                                            ? "ascending"
+                                            : "descending"
+                                        : "none"
+                                }
+                            >
+                                <button
+                                    type="button"
+                                    className="sort-header-btn"
+                                    onClick={() => handleSort("domain")}
+                                >
+                                    Domain{" "}
+                                    {sortColumn === "domain" && (sortOrder === "asc" ? "↑" : "↓")}
+                                </button>
                             </th>
                         </tr>
                     </thead>
                     <tbody ref={listRef}>
                         {displayBangs.map((b) => (
-                            <tr key={b.tag}>
+                            <tr key={`${b.type}-${b.tag}`}>
                                 <td className="bang-tag">
                                     !{b.tag}
                                     {b.type === "custom" && (
-                                        <span style={{ 
-                                            marginLeft: "8px", 
-                                            fontSize: "0.7em", 
-                                            background: "var(--bg-active)", 
-                                            padding: "2px 6px", 
-                                            borderRadius: "4px",
-                                            color: "var(--text-muted)"
-                                        }}>
+                                        <span
+                                            style={{
+                                                marginLeft: "8px",
+                                                fontSize: "0.7em",
+                                                background: "var(--bg-active)",
+                                                padding: "2px 6px",
+                                                borderRadius: "4px",
+                                                color: "var(--text-muted)"
+                                            }}
+                                        >
                                             Custom
                                         </span>
                                     )}
                                     {b.type === "extension" && (
-                                        <span className="bang-extension-badge" style={{ 
-                                            marginLeft: "8px", 
-                                            fontSize: "0.7em", 
-                                            padding: "2px 6px", 
-                                            borderRadius: "4px",
-                                        }}>
+                                        <span
+                                            className="bang-extension-badge"
+                                            style={{
+                                                marginLeft: "8px",
+                                                fontSize: "0.7em",
+                                                padding: "2px 6px",
+                                                borderRadius: "4px"
+                                            }}
+                                        >
                                             Extension
                                         </span>
                                     )}
